@@ -234,6 +234,30 @@ pub(crate) fn config_path() -> Option<PathBuf> {
 /// after printing one warning to stderr — a bad config must never prevent
 /// herdr-nvim from working.
 pub fn load() -> Config {
+    let mut config = load_file();
+    if let Some(settings) = crate::app::remote::integration_settings() {
+        if let Some(tree) = settings["tree"].as_str() {
+            config.app.tree = if tree == "nvim" {
+                TreeMode::Nvim
+            } else {
+                TreeMode::Native
+            };
+        }
+        if let Some(key) = settings["tree_key"].as_str() {
+            config.app.tree_key = key.to_owned();
+        }
+        if let Some(position) = settings["position"].as_str() {
+            config.sidebar.position = if position == "bottom" {
+                SidebarPosition::Bottom
+            } else {
+                SidebarPosition::Right
+            };
+        }
+    }
+    config
+}
+
+fn load_file() -> Config {
     let Some(path) = config_path() else {
         return Config::default();
     };

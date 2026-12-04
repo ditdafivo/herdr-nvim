@@ -150,6 +150,30 @@ a send. The sent prompt includes each comment's file:line plus the repo and
 branch. Keymaps, the prefix and the Lua API are the same as in the TUI:
 [TUI.md › Annotations](TUI.md#annotations).
 
+## Remote desktop spaces
+
+Saved Herdr machines use the same Files, picker, comments, and Preview
+controls. Select a space on that machine and open Files. The plugin copies
+its matching runtime into your remote user directory using Herdr's existing
+connection, without additional SSH setup or an exposed Neovim port.
+
+Remote Neovim uses that host's configuration, language servers, and
+`~/.config/herdr-nvim/config.toml` for its executable and environment. The
+desktop's tree settings and sidebar position apply to the integration. A
+missing or old Neovim shows an Install action naming the remote host.
+
+Linux x86_64 and ARM64 hosts are supported. Remote file trees and previews
+refresh every two seconds; Neovim selection and tree keys are checked every
+300 ms. Disconnecting keeps the remote editor and unsaved buffers alive.
+The tree's system-opener action is unavailable for remote files.
+Custom pane headers keep their styling; Preview/Source controls appear in
+the Files panel and preview when the plugin's pane header is not installed.
+
+For a source install, build workers with
+`bash herdr-app/build-remote-bins.sh` before installing the desktop plugin.
+The same-architecture Linux worker can also use the desktop binary itself.
+Keep `remote-bins/` beside a release bundle when packaging a custom build.
+
 ## Config
 
 `~/.config/herdr-nvim/config.toml` (optional; a bad value warns and falls

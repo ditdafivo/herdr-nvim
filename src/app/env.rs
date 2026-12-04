@@ -119,6 +119,9 @@ pub fn home_from_env() -> PathBuf {
 
 /// [`AppEnv::self_argv`] for the process's own context.
 pub fn self_argv() -> Result<Vec<String>> {
+    if let Some(argv) = super::remote::self_argv() {
+        return Ok(argv);
+    }
     AppEnv::from_env()
         .context("not running for the Herdr app (no --app-home)")?
         .self_argv()

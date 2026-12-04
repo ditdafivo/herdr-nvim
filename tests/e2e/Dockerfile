@@ -140,7 +140,16 @@ USER box
 
 # rustfmt for `box typecheck` (CI's `cargo fmt --check`). Late, so adding it
 # reuses the slow layers above.
-RUN rustup component add rustfmt && cargo fmt --version
+# Install only the formatter files. `rustup component add` copies the whole
+# toolchain into its transaction directory on overlayfs (several GiB).
+RUN version=$(rustc --version | awk '{print $2}') \
+ && target=$(rustc -vV | awk '/^host:/ {print $2}') \
+ && curl -fsSL "https://static.rust-lang.org/dist/rustfmt-${version}-${target}.tar.xz" | tar xJ -C /tmp \
+ && /tmp/rustfmt-*/install.sh --prefix=/usr/local --disable-ldconfig \
+ && rm -rf /tmp/rustfmt-* \
+ && ln -sf /usr/local/bin/cargo-fmt /usr/local/cargo/bin/cargo-fmt \
+ && ln -sf /usr/local/bin/rustfmt /usr/local/cargo/bin/rustfmt \
+ && cargo fmt --version
 
 # ---------------------------------------------------------------- box runtime
 COPY --chown=box:box image/ /opt/box/

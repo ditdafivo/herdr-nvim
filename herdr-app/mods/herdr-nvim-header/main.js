@@ -46,7 +46,9 @@ export default class Header extends Pane {
   role() {
     const { pane, terminal } = props() ?? {};
     if (terminal) {
-      const tab = terminals().find((t) => t.address === terminal)?.labels?.["herdr-nvim.sidebar"];
+      const rawTab = terminals().find((t) => t.address === terminal)?.labels?.["herdr-nvim.sidebar"];
+      const machine = terminal.includes("/") ? terminal.split("/")[0] : null;
+      const tab = rawTab ? (machine ? `${machine}/${rawTab}` : rawTab) : null;
       return tab ? { role: "nvim", tab, terminal } : null;
     }
     const p = panes().find((x) => x.pane === pane);
@@ -86,14 +88,15 @@ export default class Header extends Pane {
         return cx.notify();
       }
       const watch = canonical(at.watch);
+      const machine = spaces().find((s) => s.tabs.some((t) => t.id === r.tab))?.machine ?? null;
       this.watching = watch;
       while (!this.closed) {
         // The folder holds every tab's file: only this tab's matters (a
         // batch naming the folder itself may be anything).
-        const changed = (await watchFolder(dirname(watch))).map(canonical);
+        const changed = machine ? (await cx.sleep(300), []) : (await watchFolder(dirname(watch))).map(canonical);
         if (this.closed) return;
         if (changed.length && !changed.some((p) => key(p).startsWith(key(watch)) || same(p, dirname(watch)))) continue;
-        const text = await readTextFile(watch).catch(() => null);
+        const text = await readTextFile(watch, { on: machine }).catch(() => null);
         let file = null;
         try { file = canonical((text && JSON.parse(text).file) || null); } catch {}
         if (file !== this.file) { this.file = file; cx.notify(); }

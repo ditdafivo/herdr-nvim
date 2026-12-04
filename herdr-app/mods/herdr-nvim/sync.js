@@ -45,6 +45,7 @@ import { appConfig, treeMode } from "./ops.js";
 import { pick } from "./pick.js";
 import { welcome } from "./card.js";
 import { wanted } from "./sync-rule.js";
+import { pollWindows } from "./remote.js";
 import { ended, filesButton, goToTree, hidePanel, nvimPanes, ownPanes, panelState, parkedNvim, previewPane, showFiles } from "./panel.js";
 
 // How long a preview that went may wait for nvim in its place.
@@ -61,6 +62,7 @@ const EXPECT_MS = 3000;
 
 export class Sync {
   constructor(cx) {
+    cx.spawn((cx) => pollWindows(cx, () => this.leaving));
     this.tabs = new Map(); // tab id -> tabState
     // nvim screens already running when this build loaded (an install, an
     // app restart): they may run an older herdr-nvim, so they are closed,
@@ -186,7 +188,7 @@ export class Sync {
     if (prev?.files && !cur.files) t.keepAt = 0;
     const want = wanted(cur, prev, {
       native: shared("herdr-nvim.tree") !== "nvim",
-      local: !spaces().find((s) => s.id === f.space)?.machine,
+      local: true, // Both local and prepared remote spaces can start nvim.
       kept: t.kept,
       hidByTreeKey,
     });

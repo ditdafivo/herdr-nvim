@@ -26,6 +26,7 @@ cp "$binary" "$b/bin/herdr-nvim$exe"
 cp "$launcher" "$b/bin/herdr-nvim-launch$exe"
 chmod +x "$b/bin/herdr-nvim$exe" "$b/bin/herdr-nvim-launch$exe"
 cp -R "$repo/lua" "$repo/plugin" "$b/"
+if [ -d "$repo/remote-bins" ]; then cp -R "$repo/remote-bins" "$b/"; fi
 cp "$repo/herdr-app/install.sh" "$repo/herdr-app/keys.json" "$b/herdr-app/"
 for m in "$repo"/herdr-app/mods/*/; do
   m=$(basename "$m")

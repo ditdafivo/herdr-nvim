@@ -75,7 +75,7 @@ pub struct PruneReport {
 const STAMP_FILE: &str = "runtime-stamp";
 /// A runtime being built (the bash installer's name for it too).
 const NEW: &str = ".new.";
-const STAMPED: &[&str] = &["bin", "lua", "plugin"];
+const STAMPED: &[&str] = &["bin", "lua", "plugin", "remote-bins"];
 
 /// Held while it lives (`RuntimeStore::lock`).
 pub struct StoreLock(#[allow(dead_code)] fs::File);
@@ -133,6 +133,12 @@ impl RuntimeStore {
             fs::copy(&source.exe, staged.join("bin").join(exe_name()))?;
             osfs::copy_tree(&source.tree.join("lua"), &staged.join("lua"))?;
             osfs::copy_tree(&source.tree.join("plugin"), &staged.join("plugin"))?;
+            if source.tree.join("remote-bins").is_dir() {
+                osfs::copy_tree(
+                    &source.tree.join("remote-bins"),
+                    &staged.join("remote-bins"),
+                )?;
+            }
             let stamp = Stamp::of(&staged, STAMPED)?;
             fs::write(staged.join(STAMP_FILE), format!("{}\n", stamp.as_str()))?;
             Ok(stamp)

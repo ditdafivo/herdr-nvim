@@ -129,6 +129,7 @@ pub(crate) fn open_cmd() -> Result<()> {
                     .with_context(|| format!("no tab {tab} in the Herdr app"))?,
             };
             cli::AppCtx {
+                machine: None,
                 space,
                 tab,
                 terminal: None,

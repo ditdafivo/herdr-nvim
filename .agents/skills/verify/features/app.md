@@ -11,6 +11,17 @@ herdr-nvim also serves the Herdr desktop app (herdr-app + herdr-core), from the 
 - open: `<appHome>/mods/herdr-nvim/bin/herdr-nvim open --tab <tab> <file>[:line[:col]]` opens a file in that tab's nvim (the contract other mods use).
 - install: `herdr-nvim app-install [--uninstall [--force]]` (`src/install/`; `herdr-app/install.sh` builds the checkout and runs it): a stamped runtime per version, the mods in generations (`main.js` points at `gen/<id>/`, switched for both mods together), keys merged where free (one set per OS: Windows `ctrl-shift-*`), the person's layout edited as RECIPE.md's Layout footprint says, one lock per app home; `--uninstall` takes it all out and keeps every layout, and keeps nvims with unsaved work unless `--force`. Users install with the root `install.sh --app` (`install.ps1` on Windows), which downloads a release's app bundle (`herdr-app/bundle.sh`) and runs its `bin/herdr-nvim app-install`; `e2e/run.sh --bundle FILE` tests that path, `--upgrade-from TAG` an upgrade from a release. `pwsh herdr-app/e2e/install-e2e.ps1` checks install, upgrade, migration and uninstall against a stand-in app on any OS. Neovim 0.10+ is checked when a tab's nvim has to start (`src/nvim_check.rs`): the install asks to install it (`src/nvim_get.rs`, `--install-nvim`), the app shows a card (`mods/herdr-nvim/card.js`) with an Install button; the welcome card shows once after the first nvim pane (shared `herdr-nvim.welcomed`).
 - stale nvims: an install stops no running nvim; it reports the stale ones. Reopening a pair restarts a stale clean nvim; one with unsaved work is kept with a toast.
+- remote spaces: saved Linux machines use their own nvim, configuration,
+  repo, git, session logs, and agents. The desktop keeps the native tree,
+  picker dialog, and previews. Opening Files installs the matching runtime;
+  a missing Neovim offers an install naming that host. Tree/preview refresh:
+  two seconds; editor state/window callbacks: 300 ms. Disconnects keep
+  daemons; tab closure on the owning core reaps them. Scene:
+  `tests/e2e/scenes/desktop-remote.sh` (a second, isolated core reached by
+  `machine add --via`, no SSH server or network required).
+- custom headers: when the layout keeps its own pane header, the Files
+  panel offers Preview/Source and the preview itself offers Source (nvim
+  for an image). The custom header is never replaced to expose these controls.
 
 ## How to get to it (user POV)
 

@@ -3,6 +3,7 @@
 import { exec, focused, notify, watchFolder } from "herdr";
 import { openCard } from "./card.js";
 import { bin, canonical } from "./path.js";
+import { machineOf } from "./remote.js";
 
 // The app's folder watch: the paths that changed in `dir`, canonical.
 export async function changesIn(dir) {
@@ -16,7 +17,7 @@ export function place(f = focused()) {
   // A folder only with a terminal: it is that terminal's (a focused mod pane,
   // such as the tree, has none; herdr-nvim then asks the tab's terminals).
   const terminal = f.terminal ?? null;
-  return { space: f.space, tab: f.tab, terminal, cwd: terminal ? f.cwd ?? null : null };
+  return { space: f.space, tab: f.tab, terminal, cwd: terminal ? f.cwd ?? null : null, machine: machineOf(f.tab) };
 }
 
 export function context() {
@@ -45,7 +46,7 @@ export async function nvim(command, args = [], tab = null, { quiet = false } = {
     return null;
   }
   try {
-    const r = await exec(bin(), [command, ...args, "--ctx", ctx]);
+    const r = await exec(bin(), [command, ...args, "--ctx", ctx], { timeout: 600000 });
     if (r.code === 0) {
       noticeIn(r.stdout);
       return r.stdout;

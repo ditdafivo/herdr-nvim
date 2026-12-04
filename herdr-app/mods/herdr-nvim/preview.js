@@ -13,12 +13,14 @@
 // and of the rest the newest CACHE_KEEP.
 
 import { div, image } from "gpui-kit";
-import { v_flex, TextView } from "gpui-base";
-import { appHome, exec, panes, settings, setShared, shared, theme } from "herdr";
+import { v_flex, h_flex, TextView } from "gpui-base";
+import { appHome, exec, layout, panes, run, settings, setShared, shared, theme } from "herdr";
 import * as fs from "fs/promises";
 import { changesIn } from "./lib.js";
 import { drawMermaid, modeOf, pngSize, splitMermaid } from "./mermaid.js";
 import { bin, canonical, dirname, same } from "./path.js";
+import { machineOf, remoteExec } from "./remote.js";
+import { hasNvimHeader } from "./panel.js";
 
 const KINDS = {
   md: "markdown", markdown: "markdown", mdx: "markdown",
@@ -132,8 +134,14 @@ async function diagram(code, mode, name) {
 // folder: a file elsewhere (/tmp, a screenshot under /private/var/folders,
 // another drive) is copied into the cache by herdr-nvim (`app-preview
 // --stage`), read there, then removed.
-async function readFile(file, text) {
+async function readFile(file, text, machine = null) {
   const read = (path) => (text ? fs.readFile(path, "utf8") : fs.readFile(path));
+  if (machine) {
+    const r = await remoteExec("app-remote-stage", ["--file", file, "--limit", String(text ? MAX_BYTES.markdown : MAX_BYTES.image)], machine);
+    if (r.code !== 0) throw new Error(r.stderr);
+    const copy = r.stdout.trim();
+    try { return await read(copy); } finally { await fs.unlink(copy).catch(() => {}); }
+  }
   try {
     return await read(file);
   } catch {
@@ -151,14 +159,14 @@ async function readFile(file, text) {
 // {kind: "markdown", text} or, with mermaid blocks, {kind: "markdown",
 // parts} (a diagram's part carries its pictures' names), {kind: "image",
 // name}, or {error}.
-async function load(file) {
+async function load(file, machine = null) {
   const kind = previewKind(file);
   if (!kind) return { error: "Can't preview this kind of file." };
   let data;
   try {
-    data = await readFile(file, kind === "markdown");
-  } catch {
-    return { error: "The file is gone." };
+    data = await readFile(file, kind === "markdown", machine);
+  } catch (e) {
+    return { error: machine ? `${machine}: ${String(e?.message ?? e)}` : "The file is gone." };
   }
   if (data.length > MAX_BYTES[kind]) return { error: `Too big to preview (${(data.length / 1048576).toFixed(1)} MB).` };
   if (kind === "markdown") {
@@ -177,6 +185,7 @@ export class Preview {
   constructor(props, cx) {
     this.file = canonical(props.preview);
     this.tab = props.tab;
+    this.machine = machineOf(props.tab);
     this.shown = null;
     // The diagrams' theme: the one Herdr shows, followed in render().
     this.mode = modeOf(theme().background);
@@ -189,7 +198,13 @@ export class Preview {
       // A changed path of the folder's root means "anything may have changed".
       const ours = (changed) => !changed.length || changed.some((p) => same(p, this.file) || same(p, dirname(this.file)));
       while (!this.closed) {
-        const s = await load(this.file);
+        if (this.machine && this.shown && !this.shown.error) {
+          const meta = await remoteExec("app-remote-stat", ["--file", this.file], this.machine).catch(() => null);
+          const stamp = meta?.code === 0 ? meta.stdout : null;
+          if (stamp && stamp === this.remoteStamp) { await cx.sleep(2000); continue; }
+          this.remoteStamp = stamp;
+        }
+        const s = await load(this.file, this.machine);
         if (this.closed) break;
         this.shown = s;
         const names = this.pictures();
@@ -197,7 +212,8 @@ export class Preview {
         keepCached(this.tab, names); // the pane shows first, the clean-up after
         cx.notify();
         this.nudge();
-        while (!this.closed && !ours(await changesIn(dirname(this.file))));
+        if (this.machine) await cx.sleep(2000);
+        else while (!this.closed && !ours(await changesIn(dirname(this.file))));
       }
     });
     cx.spawn((cx) => this.drawDiagrams(cx));
@@ -300,6 +316,11 @@ export class Preview {
       .bg(t.background)
       .text_size(textSize())
       .text_color(t.foreground)
+      .when(!hasNvimHeader(layout()), (el) => el.child(h_flex().h(34).px(14).items_center().justify_end()
+        .border_b(1).border_color(t.border)
+        .child(div().id("preview-source").px(8).py(3).rounded(5).border_1().border_color(t.border)
+          .text_size(11.5).cursor_pointer().hover((s) => s.bg(t.hover))
+          .on_click(() => run(`herdr-nvim.swap:${this.tab}:`)).child(previewKind(this.file) === "image" ? "nvim" : "Source"))))
       .child(body);
   }
 }

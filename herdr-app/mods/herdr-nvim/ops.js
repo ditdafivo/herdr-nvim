@@ -6,12 +6,13 @@
 import { exec, focused, notify, readTextFile, setShared, shared, window } from "herdr";
 import { nvim } from "./lib.js";
 import { bin, canonical, join, namesFolder, native, windows } from "./path.js";
+import { machineOf, remoteExec } from "./remote.js";
 
 // The tab the tree works for: what `--ctx` takes. No folder: herdr-nvim
 // finds where the tab works from its terminals (where its nvim starts). The
 // tree's root is not it: one the person moved to, or a stopped nvim's.
 export function tabOf(place) {
-  return { space: place.space ?? focused()?.space, tab: place.tab, terminal: null, cwd: null };
+  return { space: place.space ?? focused()?.space, tab: place.tab, terminal: null, cwd: null, machine: place.machine ?? machineOf(place.tab) };
 }
 
 // Every request the tree makes, by op (fs.lua's `ops`).
@@ -50,8 +51,8 @@ export async function fsOp(place, request, opts = {}) {
   return out === null ? null : JSON.parse(out);
 }
 
-export async function findFiles(root, query) {
-  const r = await exec(bin(), ["app-find", "--root", root, "--query", query]).catch(() => null);
+export async function findFiles(root, query, machine = null) {
+  const r = await remoteExec("app-find", ["--root", root, "--query", query], machine).catch(() => null);
   return r?.code === 0 ? JSON.parse(r.stdout).paths : [];
 }
 
@@ -94,7 +95,8 @@ export async function treeMode() {
 // herdr-nvim and git (js-checks holds them to it).
 const OPENERS = { windows: "explorer.exe", linux: "xdg-open", macos: "open" };
 
-export async function systemOpen(path) {
+export async function systemOpen(path, machine = null) {
+  if (machine) { notify({ title: "Remote file", body: `Open this file in nvim on ${machine}.`, level: "warning" }); return; }
   const opener = OPENERS[window()?.platform] ?? OPENERS.macos;
   const r = await exec(opener, [native(path)]).catch((e) => ({ code: -1, stderr: String(e) }));
   // Explorer exits 1 when it did open the file: on Windows only a start

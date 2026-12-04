@@ -16,6 +16,9 @@ fn app_bin() -> std::path::PathBuf {
 /// Runs an app command and returns what it made (`{pane, terminal}`, ...).
 /// `HERDR_APP_HOME` (inherited) picks the window, as for `herdr-app` itself.
 pub(crate) fn app_do(command: &str, args: &Value) -> Result<Value> {
+    if super::remote::worker_root().is_some() {
+        return super::remote::window_call(command, args);
+    }
     let output = Command::new(app_bin())
         .arg("do")
         .arg(command)
@@ -38,6 +41,9 @@ pub(crate) fn app_do(command: &str, args: &Value) -> Result<Value> {
 
 /// What the window shows now (`herdr-app status`): focused space, tab, pane.
 pub(crate) fn app_status() -> Result<Value> {
+    if super::remote::worker_root().is_some() {
+        return super::remote::window_call("status", &serde_json::json!({}));
+    }
     let output = Command::new(app_bin())
         .arg("status")
         .stdin(Stdio::null())
@@ -53,6 +59,8 @@ pub(crate) fn app_status() -> Result<Value> {
 /// mod read them from `focused()` (`--ctx '<json>'`).
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub(crate) struct AppCtx {
+    #[serde(default)]
+    pub machine: Option<String>,
     pub space: String,
     pub tab: String,
     #[serde(default)]
@@ -116,6 +124,7 @@ pub(crate) fn read_ctx(args: &[String]) -> Result<AppCtx> {
         super::doc::terminal_of_pane(&doc, &pane)
     });
     Ok(AppCtx {
+        machine: None,
         space,
         tab,
         terminal,

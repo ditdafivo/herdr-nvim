@@ -3,12 +3,13 @@
 
 import { exec } from "herdr";
 import { bin, canonical, child, dirname, key } from "./path.js";
+import { remoteExec } from "./remote.js";
 
 // One folder's entries as the tree shows them (`herdr-nvim app-list`,
 // src/app/list.rs): [{name, dir, hidden, ignored}], folders first, then by
 // name, at most 500.
-export async function listFolder(path) {
-  const r = await exec(bin(), ["app-list", path]);
+export async function listFolder(path, machine = null) {
+  const r = await remoteExec("app-list", [path], machine);
   if (r.code !== 0) throw new Error(r.stderr.trim().replace(/^herdr-nvim: /, "") || `Cannot list ${path}`);
   return JSON.parse(r.stdout).entries;
 }
@@ -16,22 +17,23 @@ export async function listFolder(path) {
 // A folder's repo top (null outside one).
 const tops = new Map();
 // Only a repo found is kept: a folder may become one (`git init`).
-async function topOf(cwd) {
-  if (!tops.has(cwd)) {
-    const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd }).catch(() => null);
+async function topOf(cwd, machine) {
+  const cacheKey = JSON.stringify([machine, cwd]);
+  if (!tops.has(cacheKey)) {
+    const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on: machine }).catch(() => null);
     if (top?.code !== 0) return null;
-    tops.set(cwd, canonical(top.stdout.trim()));
+    tops.set(cacheKey, canonical(top.stdout.trim()));
   }
-  return tops.get(cwd);
+  return tops.get(cacheKey);
 }
 
 // Path key (path.js `key`) -> "M" | "A" | "D" | "U" for files git reports,
 // {} outside a repo.
-export async function gitMarks(cwd) {
-  const top = await topOf(cwd);
+export async function gitMarks(cwd, machine = null) {
+  const top = await topOf(cwd, machine);
   if (!top) return {};
   // Writes nothing under .git, so the folder watch doesn't fire again.
-  const status = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=normal"], { cwd }).catch(() => null);
+  const status = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=normal"], { cwd, on: machine }).catch(() => null);
   const marks = {};
   if (status?.code !== 0) return marks;
   for (const entry of status.stdout.split("\0").filter(Boolean)) {

@@ -15,7 +15,7 @@ import { basename, canonical, child, dirname, inside, join, key, relative, same 
 import { openDialog } from "./dialog.js";
 import { openKeyHelp } from "./keys-help.js";
 import { ACTIONS } from "./tree-keys.js";
-import { goToTree, nvimPanes, panelState } from "./panel.js";
+import { goToTree, hasNvimHeader, nvimPanes, panelState, previewPane } from "./panel.js";
 
 // The tree key when nvim hasn't said (an nvim from before tree_key): <leader>e
 // with LazyVim's leader.
@@ -85,10 +85,14 @@ export class Tree {
     const moved = next.tab !== this.place?.tab || next.machine !== this.place?.machine || (!this.rootTab && next.cwd);
     this.place = next;
     if (!moved) return;
+    this.current = null;
+    this.revealSeq = (this.revealSeq ?? 0) + 1;
+    this.currentGen = (this.currentGen ?? 0) + 1;
     // Until the new tab's state file is known, none is read (the old tab's
     // would put its file and folder in this one).
     this.watching = null;
-    if (next.machine || !next.cwd) {
+    this.defaults = false;
+    if (!next.cwd) {
       this.rootTab = next.tab;
       this.tabRoot = null;
       return this.setRoot(null, cx);
@@ -120,7 +124,7 @@ export class Tree {
 
   // The tab, with its folder as the tree knows it: what operations get.
   where() {
-    return { space: this.place?.space, tab: this.place?.tab, cwd: this.tabRoot ?? this.model.root };
+    return { space: this.place?.space, tab: this.place?.tab, cwd: this.tabRoot ?? this.model.root, machine: this.place?.machine ?? null };
   }
 
   // Shows `root` and watches it. Each root gets one watch loop, ended by the
@@ -128,10 +132,12 @@ export class Tree {
   // back to a tab) keeps the loop, the listing and the selection.
   setRoot(root, cx) {
     if (this.rootTab && root) this.roots.remember(this.rootTab, this.tabRoot, root);
-    if (root && root === this.model.root && !this.error) return;
+    const machine = this.place?.machine ?? null;
+    if (root && root === this.model.root && this.model.machine === machine && !this.error) return;
     const gen = (this.rootGen = (this.rootGen ?? 0) + 1);
     const keep = { hidden: this.model.showHidden, ignored: this.model.showIgnored };
     this.model.reset(root);
+    this.model.machine = machine;
     Object.assign(this.model, { showHidden: keep.hidden, showIgnored: keep.ignored });
     this.selected = 0;
     this.picked.clear();
@@ -143,7 +149,7 @@ export class Tree {
         await this.model.reload();
         cx.notify();
         while (this.rootGen === gen) {
-          const changed = await changesIn(root);
+          const changed = machine ? (await cx.sleep(2000), []) : await changesIn(root);
           if (this.rootGen !== gen) return;
           // Hidden (Files closed): no listing or git status for every change
           // (a build makes many); it catches up once when shown (`render`).
@@ -167,6 +173,10 @@ export class Tree {
         }
       } catch (e) {
         if (this.rootGen === gen) { this.error = String(e); cx.notify(); }
+        if (machine) {
+          await cx.sleep(2000);
+          if (this.rootGen === gen) this.setRoot(root, cx);
+        }
       }
     });
     if (!this.defaults) {
@@ -200,7 +210,7 @@ export class Tree {
       // only for a new file or a new FocusGained.
       let seen = await this.nvimState();
       while (this.currentGen === gen) {
-        const changed = await changesIn(dirname(watch));
+        const changed = where.machine ? (await cx.sleep(300), []) : await changesIn(dirname(watch));
         if (this.currentGen !== gen) return;
         // Its own file, or the temp file nvim renames over it.
         if (changed.length && !changed.some((p) => key(p).startsWith(key(watch)) || same(p, dirname(watch)))) continue;
@@ -220,7 +230,7 @@ export class Tree {
     // Only the shown tab's file: right after a switch the old one is no
     // answer for this tab.
     const ours = this.watching && this.watchingTab === this.place?.tab;
-    const text = ours ? await readTextFile(this.watching).catch(() => null) : null;
+    const text = ours ? await readTextFile(this.watching, { on: this.place?.machine ?? null }).catch(() => null) : null;
     let state = {};
     try { state = (text && JSON.parse(text)) || {}; } catch {}
     return { ...state, file: canonical(state.file), cwd: canonical(state.cwd) };
@@ -450,7 +460,7 @@ export class Tree {
       delete: (row, _rows, cx) => this.action("delete", row, cx),
       yank: (row, _rows, cx) => this.action("yank", row, cx),
       paste: (row, _rows, cx) => this.action("paste", row, cx),
-      systemOpen: (row) => { if (row) systemOpen(row.abs); },
+      systemOpen: (row) => { if (row) systemOpen(row.abs, this.place?.machine); },
       hidden: () => { this.model.showHidden = !this.model.showHidden; },
       ignored: () => { this.model.showIgnored = !this.model.showIgnored; },
       collapse: () => this.model.collapseAll(),
@@ -504,7 +514,7 @@ export class Tree {
     do {
       f.again = false;
       const query = f.query;
-      const results = query ? await findFiles(f.root, query) : [];
+      const results = query ? await findFiles(f.root, query, this.place?.machine) : [];
       if (this.filter !== f) return;
       if (!f.again) { f.results = results; this.selected = 0; cx.notify(); }
     } while (f.again);
@@ -541,6 +551,14 @@ export class Tree {
         .when(!crumbs.length, (el) => el.child(div().truncate().text_size(12).text_color(t.dim).child(root ? basename(root) : "")))
         .children(crumbs))
       .when(this.busy, (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.muted).spin(900)))
+      .when(!hasNvimHeader(layout()) && Boolean(previewPane(this.place?.tab) || previewKind(this.current)), (el) => el.child(
+        div().id("files-preview-source").px(8).py(3).rounded(5).border_1().border_color(t.border)
+          .text_size(11.5).cursor_pointer().hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            const file = previewPane(this.place?.tab) ? "" : this.current;
+            run(`herdr-nvim.swap:${this.place.tab}:${encodeURIComponent(file ?? "")}`);
+          }).child(previewPane(this.place?.tab) ? "Source" : "Preview")))
       .child(badge(this.model.showHidden, "H")).child(badge(this.model.showIgnored, "I"));
   }
 
@@ -621,8 +639,9 @@ export class Tree {
       this.scrolledTo = key;
       this.scroll.scroll_to_item(this.selected);
     }
-    const empty = this.place?.machine ? `This space is on ${this.place.machine}; herdr-nvim runs nvim on this computer.`
-      : this.error ?? (this.filter ? (this.filter.query ? "No match" : "Type to find a file") : !this.model.root ? "No folder" : this.model.entries.has(this.model.root) ? "No files" : "Loading files…");
+    const empty = this.error ?? (this.filter ? (this.filter.query ? "No match" : "Type to find a file")
+      : !this.model.root ? (this.place?.machine ? `Connecting to ${this.place.machine}…` : "No folder")
+        : this.model.entries.has(this.model.root) ? "No files" : "Loading files…");
     return v_flex().id("herdr-nvim-files").size_full().min_h(0).rounded(10).overflow_hidden()
       // The controller hands this tree the keyboard with `pane.go`, which
       // needs it laid out: say when it is.

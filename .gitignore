@@ -6,6 +6,7 @@ docs/
 .superpowers/
 /bin/
 /target/
+/remote-bins/
 nvim.log
 doc/tags
 # written by `herdr-app check` when run on a mod folder in the repo

@@ -301,8 +301,14 @@ copy of it, else clones it once (`<name>-copy`), and switches to it.
 - In 0.1.12 the tree can show the focus ring without getting keys: it takes
   the keyboard again for 2 s after each arrival (herdrdev/herdr-app#362,
   fixed upstream, not released yet).
-- Local spaces only. Tested on macOS; Linux should work (the same scripts, a
-  Linux bundle) but is untested; Windows isn't supported.
+- Saved remote spaces use `src/app/remote.rs`: a matching worker runs the
+  existing backend on the target core, while a local coordinator applies
+  window requests from a private, acknowledged mailbox. Runtime installation
+  is atomic and checksum-verified, through the existing core connection.
+  IDs are qualified only at the desktop boundary; labels and paths stay
+  native to the target. Linux x86_64 and ARM64 hosts only. Remote folder
+  refresh is two seconds; nvim state and window requests use 300 ms polling.
+  Preview transfers use bounded binary chunks, never one large exec result.
 
 ## Done when
 

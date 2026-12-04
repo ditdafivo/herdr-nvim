@@ -66,6 +66,10 @@ fn main() {
     // here on it is env, for this process and its children. Before any
     // thread too.
     let mut args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if let Err(e) = app::remote::take_prefix(&mut args) {
+        eprintln!("herdr-nvim: {e:#}");
+        std::process::exit(2);
+    }
     match app::env::AppEnv::take_prefix(&mut args) {
         Ok(Some(app)) => app.export(),
         Ok(None) => {}
@@ -85,12 +89,23 @@ fn main() {
     // The one place that asks which Herdr this is (`host`).
     let host = host::choose();
     let app = host == host::Host::App;
+    if app {
+        match app::remote::dispatch(&mode) {
+            Ok(Some(code)) => std::process::exit(code),
+            Ok(None) => {}
+            Err(e) => {
+                eprintln!("herdr-nvim: {e:#}");
+                std::process::exit(1);
+            }
+        }
+    }
     // Under the app's own 30 s `exec` limit, so this process's reason is
     // the one the person sees.
     if app && SHORT.contains(&mode.as_str()) {
         deadline(std::time::Duration::from_secs(25));
     }
     let code = match (mode.as_str(), app) {
+        ("app-remote", _) => run(app::remote::worker_cmd),
         ("toggle", false) => run(maneuver::toggle_cmd),
         ("toggle", true) => run(app::sidebar::toggle_cmd),
         ("sidebar", _) => run(daemon::sidebar_cmd),

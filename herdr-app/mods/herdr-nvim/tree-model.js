@@ -32,6 +32,7 @@ export class TreeModel {
   }
 
   reset(root) {
+    this.generation = (this.generation ?? 0) + 1;
     this.version = (this.version ?? 0) + 1;
     this.root = root;
     this.marksAt = 0;
@@ -45,10 +46,10 @@ export class TreeModel {
   // The latest listing of a folder wins, whichever finishes first; one that
   // changed nothing changes no rows. Returns whether it changed any.
   async load(folder) {
-    const root = this.root, seq = (this.loads.get(folder) ?? 0) + 1;
+    const root = this.root, machine = this.machine, generation = this.generation, seq = (this.loads.get(folder) ?? 0) + 1;
     this.loads.set(folder, seq);
-    const entries = await listFolder(folder);
-    if (this.root !== root || this.loads.get(folder) !== seq) return false;
+    const entries = await listFolder(folder, machine);
+    if (this.root !== root || this.machine !== machine || this.generation !== generation || this.loads.get(folder) !== seq) return false;
     const same = (e, f) => e.name === f.name && e.dir === f.dir && e.hidden === f.hidden && e.ignored === f.ignored;
     const was = this.entries.get(folder);
     if (was && was.length === entries.length && was.every((e, i) => same(e, entries[i]))) return false;
@@ -58,15 +59,16 @@ export class TreeModel {
   }
 
   async reload() {
-    await each([this.root, ...this.open], (folder) => this.load(folder).catch(() => {}));
+    if (this.machine) await this.load(this.root);
+    await each([...(this.machine ? [] : [this.root]), ...this.open], (folder) => this.load(folder).catch(() => {}));
     await this.refreshMarks();
   }
 
   async refreshMarks() {
-    const root = this.root;
+    const root = this.root, machine = this.machine, generation = this.generation;
     this.marksAt = Date.now();
-    const marks = await gitMarks(root);
-    if (this.root === root) this.marks = marks;
+    const marks = await gitMarks(root, machine);
+    if (this.root === root && this.machine === machine && this.generation === generation) this.marks = marks;
   }
 
   // After a watch batch (absolute paths; one that holds the root means

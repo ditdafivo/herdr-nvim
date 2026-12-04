@@ -11,7 +11,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, closeOverlay, home, openOverlay, props, readTextFile, run, setShared, shared, theme } from "herdr";
+import { appHome, closeOverlay, exec, home, notify, openOverlay, props, readTextFile, run, setShared, shared, theme } from "herdr";
 import { appConfig } from "./ops.js";
 import { bin, canonical, child, tilde, windows } from "./path.js";
 
@@ -100,10 +100,16 @@ export class Card {
   }
 
   // The main button: Install, or Got it.
-  submit() {
+  async submit() {
     const card = props().card;
     this.close();
     if (card.kind === "nvim") {
+      if (card.machine) {
+        notify({ title: "Install Neovim", body: `Installing on ${card.machine}…` });
+        const r = await exec(bin(), ["app-remote-install-nvim", "--on", card.machine], { timeout: 600000 }).catch((e) => ({ code: 1, stderr: String(e) }));
+        notify({ title: "Install Neovim", body: r.code === 0 ? `Neovim is ready on ${card.machine}. Open Files again.` : r.stderr, level: r.code === 0 ? "info" : "error" });
+        return;
+      }
       run("terminal.open", {
         argv: [bin(), "app-install-nvim", "--pause"],
         place: "tab", name: "Install Neovim",
@@ -131,9 +137,11 @@ export class Card {
     if (card.kind === "nvim") {
       const what = card.found ? `\`${card.bin}\` is Neovim ${card.found}` : `\`${card.bin}\` was not found`;
       return shell
-        .child(title(`Neovim ${card.need ?? "0.10"} or newer is needed`))
+        .child(title(`Neovim ${card.need ?? "0.10"} or newer is needed${card.machine ? ` on ${card.machine}` : ""}`))
         .child(div().text_color(t.muted).child(`herdr-nvim runs each tab's nvim with it, and ${what}.`))
-        .child(div().text_size(11.5).text_color(t.dim).child(installHint(this.keys)))
+        .child(div().text_size(11.5).text_color(t.dim).child(card.machine
+          ? `Install runs on ${card.machine}, in your remote user directory, with no sudo. Then open Files again.`
+          : installHint(this.keys)))
         .child(h_flex().pt(8).gap(8).justify_end()
           .child(button("card-cancel", "Not now", false, () => this.close()))
           .child(button("card-install", "Install Neovim", true, () => this.submit())));

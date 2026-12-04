@@ -3,6 +3,14 @@
 
 import { panes, run, setShared, shared, terminals } from "herdr";
 
+// A custom pane header is preserved by the installer. Such layouts get
+// Preview/Source controls in the Files panel and preview body instead.
+export function hasNvimHeader(node) {
+  if (!node || typeof node !== "object") return false;
+  if (node.header?.content?.mod === "herdr-nvim-header") return true;
+  return Object.values(node).some(hasNvimHeader);
+}
+
 // The tab bar's Files button, on or off (`tree = "nvim"`: off; nvim and its
 // own explorer are on cmd-e). The app's own setting for the tab bar's panel
 // buttons (`workspace.panels`, the welcome sets it); herdr-nvim takes out
@@ -64,7 +72,11 @@ export function hidePanel(p) {
 
 // The tab's live herdr-nvim terminals (nvim's screen in its pane).
 function nvimTerminals(tab) {
-  return terminals().filter((t) => t.state === "live" && t.labels?.["herdr-nvim.sidebar"] === tab).map((t) => t.address);
+  const slash = tab.indexOf("/");
+  const machine = slash < 0 ? null : tab.slice(0, slash);
+  const raw = slash < 0 ? tab : tab.slice(slash + 1);
+  return terminals().filter((t) => t.state === "live" && t.labels?.["herdr-nvim.sidebar"] === raw
+    && (machine ? t.address.startsWith(`${machine}/`) : !t.address.includes("/"))).map((t) => t.address);
 }
 
 // The ones a pane of the tab shows: the tab's nvim pane.

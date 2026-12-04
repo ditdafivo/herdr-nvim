@@ -44,7 +44,7 @@ register(`data:text/javascript,${encodeURIComponent(`
 const { app } = await import("./herdr-stub.mjs");
 const { gitMarks, listFolder, markOf } = await import("../mods/herdr-nvim/tree.js");
 const { TreeModel } = await import("../mods/herdr-nvim/tree-model.js");
-const { panelState } = await import("../mods/herdr-nvim/panel.js");
+const { panelState, hasNvimHeader } = await import("../mods/herdr-nvim/panel.js");
 const { request } = await import("../mods/herdr-nvim/ops.js");
 const path = await import("../mods/herdr-nvim/path.js");
 const { Sync } = await import("../mods/herdr-nvim/sync.js");
@@ -342,5 +342,37 @@ app.platform = "macos";
 assert.ok(installHint({ global: { "cmd-e": "mod.open:herdr-nvim" } }).includes("Then press cmd-e again."));
 assert.ok(installHint({}).endsWith("Then open nvim again."));
 app.home = "/nonexistent-app-home";
+
+// Custom pane headers keep their style and receive fallback preview controls.
+assert.equal(hasNvimHeader({ body: { content: { pane: { header: { content: { mod: "sheet-pane" } } } } } }), false);
+assert.equal(hasNvimHeader({ body: { content: { pane: { header: { content: { mod: "herdr-nvim-header" } } } } } }), true);
+
+// A remote space and a local space may have the same bare tab and path.
+// Labels stay local to the target core, while UI ids carry its machine.
+app.platform = "linux";
+app.terminals = [
+  { address: "t1", state: "live", labels: { "herdr-nvim.sidebar": "tb" } },
+  { address: "box/t1", state: "live", labels: { "herdr-nvim.sidebar": "tb" } },
+];
+app.panes = [{ terminal: "t1" }, { terminal: "box/t1" }];
+const { nvimPanes } = await import("../mods/herdr-nvim/panel.js");
+assert.deepEqual(nvimPanes("tb"), ["t1"]);
+assert.deepEqual(nvimPanes("box/tb"), ["box/t1"]);
+let routed = null;
+app.exec = async (cmd, args, opts) => { routed = { cmd, args, opts }; return listing(entry("remote.md")); };
+await listFolder("/same/path", "box");
+assert.deepEqual(routed.args, ["app-list", "/same/path", "--on", "box"]);
+// An old listing must not land after a reset to another machine at the same path.
+let finishOld;
+app.exec = async () => new Promise((resolve) => { finishOld = resolve; });
+const switching = new TreeModel();
+switching.machine = "first";
+switching.reset("/same/path");
+const oldLoad = switching.load("/same/path");
+switching.reset("/same/path");
+switching.machine = "second";
+finishOld(listing(entry("wrong-host.md")));
+await oldLoad;
+assert.equal(switching.entries.size, 0);
 
 console.log("js checks: ok");
